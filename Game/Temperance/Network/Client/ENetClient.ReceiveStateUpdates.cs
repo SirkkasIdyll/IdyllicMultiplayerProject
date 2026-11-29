@@ -7,6 +7,9 @@ public partial class ENetClient
         // Read server tick
         bufferReader.Read(sizeof(uint) * 8, out var serverTick);
         
+        // Read client tick
+        bufferReader.Read(sizeof(uint) * 8, out var lastTickReceivedFromClient);
+        
         // Read count of entities in the packet
         bufferReader.Read(10, out var entities);
 

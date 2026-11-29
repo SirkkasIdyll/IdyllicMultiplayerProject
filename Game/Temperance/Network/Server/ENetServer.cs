@@ -223,7 +223,7 @@ public partial class ENetServer : Node
         
         // TODO: Replace this later with a proper join -> spawn flow
         var temporaryNetworkId = (ushort)_entityManager.EntityNetworkIdDictionary.Count;
-        if (EntityManager.Instance.TrySpawnEntity("TestCharacter", new Vector3(0, 5, 0), temporaryNetworkId, out _))
+        if (EntityManager.Instance.TrySpawnEntity("TestCharacter", new Vector3(0, 2, 0), temporaryNetworkId, out _))
         {
             _entitiesControlledByPeers.Add(temporaryNetworkId, peer);
             _changedControlledEntities.TryAdd(temporaryNetworkId, peer);

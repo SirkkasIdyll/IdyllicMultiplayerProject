@@ -12,15 +12,16 @@ public partial class ENetServer
         var entities = _entityManager.EntityNetworkIdDictionary.Keys;
         var buffer = new byte[10000];
         var bufferWriter = new BufferWriter(buffer);
+        var bitsBeforeClientTick = 0;
         
         // Write packet type
-        bufferWriter.WriteInt((byte)UnreliableServerPacketType.StateUpdates, 0, Networking.MaxPacketTypesPerChannel);
+        bitsBeforeClientTick += bufferWriter.WriteInt((byte)UnreliableServerPacketType.StateUpdates, 0, Networking.MaxPacketTypesPerChannel);
         
         // Write server tick
-        bufferWriter.StoreOrWrite(_serverTick, sizeof(uint) * 8);
+        bitsBeforeClientTick += bufferWriter.StoreOrWrite(_serverTick, sizeof(uint) * 8);
         
         // Placeholder for client tick before we broadcast
-        bufferWriter.StoreOrWrite(1234, sizeof(uint) * 8);
+        bufferWriter.StoreOrWrite(0x1A2B3C4D, sizeof(uint) * 8);
         
         // Write count of entities
         bufferWriter.StoreOrWrite((uint)entities.Count, 10);
@@ -58,6 +59,15 @@ public partial class ENetServer
         
         bufferWriter.FinalWrite(out var byteIndex);
         Array.Resize(ref buffer, byteIndex);
-        Broadcast(ENetChannels.UnreliableServer, buffer);
+        
+        // We want to communicate to each client the last input tick we received from them
+        // So we'll alter the buffer one last time with their input tick
+        // also resizing the array creates a new array so we'll need a new BufferWriter
+        bufferWriter = new BufferWriter(buffer);
+        foreach (var (peer, peerInputTick) in _lastInputTickFromPeer)
+        {
+            bufferWriter.StoreOrWriteAt(peerInputTick, sizeof(uint) * 8, bitsBeforeClientTick);
+            Broadcast(ENetChannels.UnreliableServer, buffer, [peer]);
+        }
     }
 }
