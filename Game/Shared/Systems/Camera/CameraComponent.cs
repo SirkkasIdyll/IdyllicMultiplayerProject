@@ -49,11 +49,19 @@ public partial class CameraComponent : Component
     } = 20f;
 
     /// <summary>
-    /// The normalized vector that indicates where the mouse is on the screen
-    /// Take the angle of this and use it to set the rotation the entity is facing towards
+    /// Normalized vector that represents the angle where the mouse is from the center of the screen
+    /// This can be used to set the rotation the entity is facing
     /// </summary>
-    [SynchronizedField(Min = -1, Max = 1, Precision = 0.01f)]
-    public Vector2 CameraAimInput;
+    [SynchronizedField(Min = -1f, Max = 1f, Precision = 0.01f)]
+    public Vector2 InputAngle;
+    
+    /// <summary>
+    /// A percentage that represents the mouse coordinates on the screen
+    /// 0% = left/top
+    /// 100% = right/bottom
+    /// </summary>
+    [SynchronizedField(Min = 0f, Max = 1f, Precision = 0.01f)]
+    public Vector2 InputPosition;
     
     public override void _Ready()
     {

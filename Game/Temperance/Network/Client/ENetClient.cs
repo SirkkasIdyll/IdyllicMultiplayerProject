@@ -89,13 +89,14 @@ public partial class ENetClient : Node
             return;
         
         // Periodically send messages from the server to the client
-        _clientMessageTimer += delta;
-        if (_clientMessageTimer >= Networking.NetworkTickLength)
-        {
-            _clientMessageTimer = 0;
-            BroadcastUserInput();
-        }
-        
+        // _clientMessageTimer += delta;
+        // if (_clientMessageTimer >= Networking.NetworkTickLength)
+        // {
+        //     _clientMessageTimer = 0;
+        //     BroadcastUserInput();
+        // }
+        BroadcastUserInput();
+
         // Process reliable messages received from the server since the last physics tick
         while (_reliableBufferQueue.Count > 0)
         {

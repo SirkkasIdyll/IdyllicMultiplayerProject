@@ -1,7 +1,7 @@
-<Project Sdk="Godot.NET.Sdk/4.7.0">
+<Project Sdk="Godot.NET.Sdk/4.8.0">
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
-        <TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net9.0</TargetFramework>
+        <TargetFramework Condition=" '$(GodotTargetPlatform)' == 'android' ">net10.0</TargetFramework>
         <LangVersion>15.0</LangVersion>
         <Nullable>enable</Nullable>
         <EnableDynamicLoading>true</EnableDynamicLoading>
@@ -19,7 +19,6 @@
         </PackageReference>
     </ItemGroup>
     <ItemGroup>
-        <Folder Include="Client\Scenes\" />
         <Folder Include="Resources\Assets\Audio\" />
         <Folder Include="Resources\Assets\Graphics\Sprites\" />
         <Folder Include="Resources\Assets\UI\" />

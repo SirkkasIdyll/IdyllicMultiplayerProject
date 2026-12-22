@@ -1,3 +1,7 @@
+using System.Collections.Generic;
+using System.Globalization;
+using Game.Client.Systems.UserInterface;
+using Game.Temperance.EntityComponentSystem;
 using Godot;
 using Game.Temperance.Network.Client;
 using Game.Temperance.Signals;
@@ -6,27 +10,21 @@ namespace Game.Client.Scenes;
 
 public partial class DebugDisplay : Control
 {
-	[Export] private RichTextLabel? _systemsDebugLabel;
-	[Export] private ItemList? _systemsList;
-
+	public const string ControlName = "DebugDisplay";
+	public const string ScenePath = "res://Client/Scenes/DebugDisplay.tscn";
+	public const string DebugOptionName = "FPS";
+	
 	private readonly SignalBus _signalBus = SignalBus.Instance;
+	[Export] private RichTextLabel? _textLabel;
+	[Export] private RichTextLabel? _valueLabel;
+	private string _selectedDebugOption = "";
 	
-	private const string DebugOptionName = "FPS and Ping";
-	
-	// Called when the entity enters the scene tree for the first time.
 	public override void _Ready()
 	{
+		_signalBus.ChangeDebugOption += OnChangeDebugOption;
 		_signalBus.UpdateDebugLabel += OnUpdateDebugLabel;
 		
-		_systemsList?.Clear();
-		_systemsList?.AddItem(DebugOptionName);
-		var signal = new RegisterDebugMenuOptions()
-		{
-			SystemsList = _systemsList
-		};
-		_signalBus.EmitRegisterDebugMenuOptions(ref signal);
-		_systemsList?.SortItemsByText();
-		_systemsList?.Select(0);
+		_selectedDebugOption = DebugOptionName;
 	}
 
 	public override void _UnhandledKeyInput(InputEvent @event)
@@ -36,50 +34,61 @@ public partial class DebugDisplay : Control
 		if (!@event.IsActionPressed("show_debug"))
 			return;
 
-		_systemsList?.Visible = !_systemsList.IsVisible();
+		if (!EntitySystemManager.Instance.TryGetEntitySystem<UserInterfaceSystem>(out var userInterfaceSystem))
+			return;
+		
+		userInterfaceSystem.ToggleUniqueControlVisibility(ControlName);
 	}
 
 	// Called every frame. 'delta' is the elapsed time since the previous frame.
 	public override void _Process(double delta)
 	{
-		if (_systemsList is null)
-			return;
-
-		var selectedSystem = _systemsList.GetItemText(_systemsList.GetSelectedItems()[0]);
-		var signal = new UpdateDebugLabel(selectedSystem)
+		var signal = new UpdateDebugLabel(_selectedDebugOption)
 		{
-			DebugLabel = _systemsDebugLabel
+			TextLabel = _textLabel,
+			ValueLabel = _valueLabel
 		};
-		_signalBus.EmitUpdateDebugLabel(selectedSystem, ref signal);
+		_signalBus.EmitUpdateDebugLabel(_selectedDebugOption, ref signal);
+	}
+
+	private void OnChangeDebugOption(ref ChangeDebugOption args)
+	{
+		_selectedDebugOption = args.DebugOption;
 	}
 
 	private void OnUpdateDebugLabel(string selectedSystem, ref UpdateDebugLabel args)
 	{
-		if (args.DebugLabel is null)
-			return;
-
 		if (selectedSystem != DebugOptionName)
 			return;
 
-		args.DebugLabel.Clear();
-		args.DebugLabel.AppendText("FPS: " + Engine.GetFramesPerSecond().ToString("N0") + "\n");
-		args.DebugLabel.AppendText("Ping: " + ENetClient.Instance.GetPing().ToString() + "\n");
-		args.DebugLabel.AppendText("Packet Loss: " + ENetClient.Instance.GetPacketLoss().ToString("P") + "\n");
+		args.TextLabel?.Clear();
+		args.ValueLabel?.Clear();
+		
+		args.AppendTextAndValue("FPS:", Engine.GetFramesPerSecond().ToString("N0", CultureInfo.InvariantCulture));
+		args.AppendTextAndValue("Ping:", ENetClient.Instance.GetPing().ToString());
+		args.AppendTextAndValue("Packet Loss:", ENetClient.Instance.GetPacketLoss().ToString("P"));
 	}
 }
 
-public partial class RegisterDebugMenuOptions : UserSignalArgs
+public partial class ChangeDebugOption : UserSignalArgs
 {
-	public ItemList? SystemsList;
+	public string DebugOption;
 }
 
 public partial class UpdateDebugLabel : UserSignalArgs
 {
 	public string SelectedSystem;
-	public RichTextLabel? DebugLabel;
+	public RichTextLabel? TextLabel;
+	public RichTextLabel? ValueLabel;
 
 	public UpdateDebugLabel(string selectedSystem)
 	{
 		SelectedSystem = selectedSystem;
+	}
+
+	public void AppendTextAndValue(string text, string value)
+	{
+		TextLabel?.AppendText(text + "\n");
+		ValueLabel?.AppendText(value + "\n");
 	}
 }

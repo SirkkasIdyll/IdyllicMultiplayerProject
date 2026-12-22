@@ -23,7 +23,8 @@ public partial class ENetServer
         var movementInput = bufferReader.ReadVector2(-1f, 1f, 0.01f);
             
         // Read camera angle
-        var cameraAimInput = bufferReader.ReadVector2(-1f, 1f, 0.01f);
+        var cameraInputAngle = bufferReader.ReadVector2(-1f, 1f, 0.01f);
+        var cameraInputPosition = bufferReader.ReadVector2(-1f, 1f, 0.01f);
             
         if (!_entityManager.EntityNetworkIdDictionary.Inverse.TryGetValue(networkId, out var entity))
             return;
@@ -36,6 +37,7 @@ public partial class ENetServer
         if (!_componentManager.TryGetComponent<CameraComponent>(entity, out var cameraComponent))
             return;
 
-        cameraComponent.CameraAimInput = cameraAimInput;
+        cameraComponent.InputAngle = cameraInputAngle;
+        cameraComponent.InputPosition = cameraInputPosition;
     }
 }

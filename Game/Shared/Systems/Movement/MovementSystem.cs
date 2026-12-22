@@ -1,4 +1,5 @@
-﻿using Game.Shared.Systems.Visuals;
+﻿using System.Collections.Generic;
+using Game.Shared.Systems.Visuals;
 using Godot;
 using Game.Temperance.EntityComponentSystem;
 using Game.Temperance.Network;
@@ -32,37 +33,66 @@ public partial class MovementSystem : EntitySystem
         {
             if (!_componentManager.TryGetComponent<MovementComponent>(entity, out var movementComponent))
                 continue;
-
-            if (movementComponent.CharacterBody == null)
-                continue;
-
-            // Movement should always originate from the entity's position
-            var characterBody = movementComponent.CharacterBody;
-            characterBody.GlobalPosition = entity.GlobalPosition;
             
-            characterBody.Velocity = new Vector3
-            {
-                X = movementComponent.MovementSpeed * movementComponent.InputDirection.X,
-                Z = movementComponent.MovementSpeed * movementComponent.InputDirection.Y
-            };
-
-            if (characterBody.Velocity.IsZeroApprox())
-                continue;
-            
-            // After movement, we need to sync the parent entity's position with the character body's
-            // since the entity's position is what gets networked
-            characterBody.MoveAndSlide();
-            entity.GlobalPosition = characterBody.GlobalPosition;
+            MoveCharacter((entity, movementComponent));
         }
         
         if (Networking.IsServer() || ENetClient.Instance.ClientControlledEntity == null)
             return;
+
+        var clientEntity = ENetClient.Instance.ClientControlledEntity;
     
-        if (!_componentManager.TryGetComponent<MovementComponent>(ENetClient.Instance.ClientControlledEntity,
-                out var clientMovementComponent))
+        if (!_componentManager.TryGetComponent<MovementComponent>(clientEntity, out var clientMovementComponent))
             return;
         
         var input = Input.GetVector("move_left", "move_right", "move_up", "move_down");
         clientMovementComponent.InputDirection = input;
+    }
+
+    /// <summary>
+    /// An entity has its own position without any physics body at all
+    /// And a <see cref="MovementComponent"/> with a physics body that we use to move instead
+    /// </summary>
+    /// <param name="entity"></param>
+    public void MoveCharacter(Entity<MovementComponent> entity)
+    {
+        var characterBody = entity.Comp.CharacterBody;
+        if (characterBody == null)
+            return;
+
+        // Movement should always originate from the entity's actual position
+        characterBody.GlobalPosition = entity.Owner.GlobalPosition;
+        
+        characterBody.Velocity = new Vector3
+        {
+            X = entity.Comp.MovementSpeed * entity.Comp.InputDirection.X,
+            Z = entity.Comp.MovementSpeed * entity.Comp.InputDirection.Y
+        };
+
+        if (characterBody.Velocity.IsZeroApprox())
+            return;
+            
+        // After movement, we need to sync the parent entity's position with the character body's
+        // since it doesn't automatically happen, and the main entity's position is what gets networked
+        characterBody.MoveAndSlide();
+        entity.Owner.GlobalPosition = characterBody.GlobalPosition;
+    }
+
+    /// <summary>
+    /// Once you receive the actual position at a specific tick from the server,
+    /// re-run all movement from that tick with the now known server position
+    /// </summary>
+    public void ReplayPredictedMovement(Entity<MovementComponent> entity, Dictionary<uint, Vector2> movementInputHistory, Dictionary<uint, float> movementSpeedHistory)
+    {
+        // Something is kind of wrong if you don't have both in equal amounts
+        if (movementInputHistory.Count != movementSpeedHistory.Count)
+            return;
+        
+        foreach (var (tick, _) in movementInputHistory)
+        {
+            entity.Comp?.InputDirection = movementInputHistory[tick];
+            entity.Comp?.MovementSpeed = movementSpeedHistory[tick];
+            MoveCharacter(entity);
+        }
     }
 }

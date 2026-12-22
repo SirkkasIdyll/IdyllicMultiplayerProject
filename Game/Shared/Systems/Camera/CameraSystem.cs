@@ -16,7 +16,7 @@ public partial class CameraSystem : EntitySystem
     [InjectedDependency] private readonly EntitySystemManager _entitySystemManager = null!;
     [InjectedDependency] private readonly SignalBus _signalBus = null!;
 
-    private const string DebugOptionName = "Camera Aiming";
+    public const string DebugOptionName = "Camera";
     private const float CameraAimSpeed = 3f;
     private const float CameraResetSpeed = 9f;
     private const float MaxCameraDistance = 3f;
@@ -32,7 +32,6 @@ public partial class CameraSystem : EntitySystem
     {
         base._Ready();
 
-        _signalBus.RegisterDebugMenuOptions += OnRegisterDebugMenuOptions;
         _signalBus.UpdateDebugLabel += OnUpdateDebugLabel;
         _signalBus.UpdateClientControlledEntitySignal += OnUpdateClientControlledEntitySignal;
         // _signalBus.UpdateRotationSignal += OnUpdateRotation;
@@ -62,18 +61,19 @@ public partial class CameraSystem : EntitySystem
         if (!Input.IsActionPressed("aim"))
         {
             _timeHeldAiming = 0;
-            cameraComponent.CameraAimInput = Vector2.Zero;
-            // ResetCamera((entity, cameraComponent), delta);
+            cameraComponent.InputAngle = Vector2.Zero;
+            cameraComponent.InputPosition = Vector2.Zero;
+            AimCamera((entity, cameraComponent), delta);
             return;
         }
         
         _timeHeldAiming += delta;
         if (_timeHeldAiming < AimingThresholdTime)
             return;
-        
-        var mouseOffsetFromCenter = GetMouseOffsetFromCenter();
-        cameraComponent.CameraAimInput = mouseOffsetFromCenter.Normalized();;
-        // AimCamera((entity, cameraComponent), delta);
+
+        cameraComponent.InputPosition = GetMousePositionPercentage();
+        cameraComponent.InputAngle = GetMouseOffsetFromCenter().Normalized();
+        AimCamera((entity, cameraComponent), delta);
     }
     
     public override void _PhysicsProcess(double delta)
@@ -87,20 +87,11 @@ public partial class CameraSystem : EntitySystem
             if (!_componentManager.TryGetComponent<CameraComponent>(entity, out var cameraComponent))
                 continue;
 
-            if (cameraComponent.CameraAimInput == Vector2.Zero)
+            if (cameraComponent.InputAngle == Vector2.Zero)
                 continue;
             
-            entity.Basis = new Basis(Vector3.Up, cameraComponent.CameraAimInput.Angle());
+            entity.Basis = new Basis(Vector3.Up, cameraComponent.InputAngle.Angle());
         }
-    }
-
-    /// <summary>
-    /// Add camera system to debug display options
-    /// </summary>
-    /// <param name="args"></param>
-    private void OnRegisterDebugMenuOptions(ref RegisterDebugMenuOptions args)
-    {
-        args.SystemsList?.AddItem(DebugOptionName);
     }
 
     private void OnUpdateClientControlledEntitySignal(Entity entity, ref UpdateClientControlledEntitySignal args)
@@ -110,9 +101,6 @@ public partial class CameraSystem : EntitySystem
     
     private void OnUpdateDebugLabel(string selectedSystem, ref UpdateDebugLabel args)
     {
-        if (args.DebugLabel is null)
-            return;
-
         if (selectedSystem != DebugOptionName)
             return;
         
@@ -127,11 +115,13 @@ public partial class CameraSystem : EntitySystem
         if (!_componentManager.TryGetComponent<CameraComponent>(entity, out var cameraComponent))
             return;
         
-        args.DebugLabel.Clear();
-        args.DebugLabel.AppendText("Player Position: " + entity.GlobalPosition.ToString("0.00") + "\n");
-        args.DebugLabel.AppendText("Mouse Offset from Center: " + GetMouseOffsetFromCenter() + "\n");
-        args.DebugLabel.AppendText("Viewport Size: " + GetViewport().GetVisibleRect().Size + "\n");
-        args.DebugLabel.AppendText("New Camera Position: " + GetNewCameraPosition((entity, cameraComponent), MaxCameraDistance) + "\n");
+        args.TextLabel?.Clear();
+        args.ValueLabel?.Clear();
+        
+        args.AppendTextAndValue("Player Position:", entity.GlobalPosition.ToString("0.00"));
+        args.AppendTextAndValue("Mouse Offset from Center:", GetMouseOffsetFromCenter().ToString());
+        args.AppendTextAndValue("Viewport Size:", GetViewport().GetVisibleRect().Size.ToString());
+        args.AppendTextAndValue("New Camera Position:", GetNewCameraPosition((entity, cameraComponent), MaxCameraDistance).ToString() ?? "");
     }
     
     /// <summary>
@@ -150,6 +140,14 @@ public partial class CameraSystem : EntitySystem
 
         entity.Comp.Camera.SetGlobalPosition(cameraGlobalPosition.Lerp(newCameraPosition.Value, weight));
     }
+
+    /// <summary>
+    /// Returns the mouse position on the screen as a percentage
+    /// </summary>
+    private Vector2 GetMousePositionPercentage()
+    {
+        return GetViewport().GetMousePosition() / GetViewport().GetVisibleRect().Size;
+    }
     
     /// <summary>
     /// The character is always displayed at the center of the screen by default
@@ -166,43 +164,30 @@ public partial class CameraSystem : EntitySystem
     /// </summary>
     private Vector3? GetNewCameraPosition(Entity<CameraComponent> entity, float maxDistance)
     {
-        var visualGlobalPosition = entity.Owner.VisualGlobalTransform.Origin;
-        
         if (entity.Comp.Camera is null)
             return null;
         
+        // The visual global position is where the sprite is, and where the camera originates is movement from
+        var visualGlobalPosition = entity.Owner.VisualGlobalTransform.Origin;
+        
+        // The camera's global position is offset from the sprite when aiming
+        var cameraGlobalPosition = entity.Comp.Camera.GlobalPosition;
+        
         // Camera size gives us the diameter of the height, which is our overall scale
+        // What does this even do? I forgot...
         var viewportSize = GetViewport().GetVisibleRect().Size;
         var scale = viewportSize.Y / entity.Comp.Camera.Size;
         
         // Target position gets clamped by how far we actually want the camera to be able to go from the player
+        // TODO: THIS MATH IS WRONG
         var targetPosition = new Vector3(
-            visualGlobalPosition.X + entity.Comp.CameraAimInput.X / scale,
+            visualGlobalPosition.X + entity.Comp.InputPosition.X * scale,
             entity.Comp.Camera.GlobalPosition.Y,
-            visualGlobalPosition.Z + entity.Comp.CameraAimInput.Y / scale);
+            visualGlobalPosition.Z + entity.Comp.InputPosition.Y * scale);
 
         if (visualGlobalPosition.DistanceTo(targetPosition) > maxDistance)
             return visualGlobalPosition + (targetPosition - visualGlobalPosition).Normalized() * maxDistance;
         
         return targetPosition;
-    }
-    
-    /// <summary>
-    /// Slowly lerps/resets the camera's global position back to the entity it belongs to
-    /// </summary>
-    private void ResetCameraPosition(Entity<CameraComponent> entity, double delta)
-    {
-        var visualGlobalPosition = entity.Owner.VisualGlobalTransform.Origin;
-        
-        if (entity.Comp.Camera is null)
-            return;
-        
-        var cameraGlobalPosition = entity.Comp.Camera.GlobalPosition;
-
-        if (visualGlobalPosition.DistanceTo(cameraGlobalPosition) < 0.01)
-            return;
-        
-        var weight = 1f - Mathf.Exp(-CameraResetSpeed * (float)delta);
-        entity.Comp.Camera.SetGlobalPosition(cameraGlobalPosition.Lerp(visualGlobalPosition, weight));
     }
 }

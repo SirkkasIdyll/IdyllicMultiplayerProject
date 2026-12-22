@@ -1,3 +1,4 @@
+using System.Globalization;
 using Game.Client.Scenes;
 using Game.Shared.Systems.Camera;
 using Game.Temperance.EntityComponentSystem;
@@ -20,13 +21,12 @@ public partial class VisualSystem : EntitySystem
     [InjectedDependency] private readonly EntitySystemManager _entitySystemManager = null!;
     [InjectedDependency] private readonly SignalBus _signalBus = null!;
     
-    private const string DebugOptionName = "Sprite Orientation";
+    public const string DebugOptionName = "Sprite";
     
     public override void _Ready()
     {
         base._Ready();
 
-        _signalBus.RegisterDebugMenuOptions += OnRegisterDebugMenuOptions;
         _signalBus.UpdateDebugLabel += OnUpdateDebugLabel;
     }
 
@@ -44,32 +44,19 @@ public partial class VisualSystem : EntitySystem
                 continue;
             
             OrientSpriteToParentRotation((entity, spriteComponent));
-            spriteComponent.Sprite3D?.GlobalPosition =
-                entity.VisualGlobalTransform.Origin.Lerp(entity.GlobalTransform.Origin, 0.95f);
+            // TODO: Update the visualGlobalTransform first
+            entity.VisualGlobalTransform.Origin =
+                entity.VisualGlobalTransform.Origin.Lerp(entity.GlobalTransform.Origin, 0.75f);
+            spriteComponent.Sprite3D?.GlobalPosition = entity.VisualGlobalTransform.Origin;
         }
-    }
-    
-    /// <summary>
-    /// Add visual system to debug display options
-    /// </summary>
-    /// <param name="args"></param>
-    private void OnRegisterDebugMenuOptions(ref RegisterDebugMenuOptions args)
-    {
-        args.SystemsList?.AddItem(DebugOptionName);
     }
     
     private void OnUpdateDebugLabel(string selectedSystem, ref UpdateDebugLabel args)
     {
-        if (args.DebugLabel is null)
-            return;
-
         if (selectedSystem != DebugOptionName)
             return;
         
-        if (Networking.IsServer())
-            return;
-
-        if (ENetClient.Instance.ClientControlledEntity == null)
+        if (Networking.IsServer() || ENetClient.Instance.ClientControlledEntity == null)
             return;
 
         var entity = ENetClient.Instance.ClientControlledEntity;
@@ -80,12 +67,13 @@ public partial class VisualSystem : EntitySystem
         var horizontalFacing = spriteComponent.Sprite3D?.FlipH == true ? "left" : "right";
         var verticalFacing = spriteComponent.Sprite3D?.Frame == 0 ? "down" : "up";
 
-        args.DebugLabel.Clear();
-        args.DebugLabel.AppendText("Sprite is facing " + horizontalFacing + " and " + verticalFacing + "\n");
-        args.DebugLabel.AppendText("Sprite's basis is " + entity.Basis.ToString("0.00") + "\n");
-        args.DebugLabel.AppendText("Sprite's quaternion is " + entity.Basis.GetRotationQuaternion().ToString("0.00") + "\n");
-        args.DebugLabel.AppendText("Sprite's basis angle is " + entity.Basis.GetRotationQuaternion().GetAngle().ToString("0.00") + "\n");
-        GD.Print(entity.Basis.GetRotationQuaternion().GetAngle());
+        args.TextLabel?.Clear();
+        args.ValueLabel?.Clear();
+        
+        args.AppendTextAndValue("Sprite is facing:", "(" + horizontalFacing + ", " + verticalFacing + ")");
+        args.AppendTextAndValue("Sprite basis:", entity.Basis.ToString("0.00"));
+        args.AppendTextAndValue("Sprite's quaternion:", entity.Basis.GetRotationQuaternion().ToString("0.00"));
+        args.AppendTextAndValue("Sprite's basis angle:", entity.Basis.GetRotationQuaternion().GetAngle().ToString("0.00", CultureInfo.InvariantCulture));
     }
 }
 

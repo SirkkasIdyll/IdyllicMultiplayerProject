@@ -49,5 +49,7 @@ public partial class ENetClient
                 component.ReadUnreliableChannel(ref bufferReader);
             }
         }
+        
+        ReceiveLastKnownTickFromServer(lastTickReceivedFromClient);
     }
 }
