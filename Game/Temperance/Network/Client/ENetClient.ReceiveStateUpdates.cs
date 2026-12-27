@@ -1,3 +1,5 @@
+using Game.Temperance.Network.Buffer;
+
 namespace Game.Temperance.Network.Client;
 
 public partial class ENetClient

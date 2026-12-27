@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using ENet;
+using Game.Temperance.Network.Buffer;
 
 namespace Game.Temperance.Network.Server;
 

@@ -8,7 +8,7 @@ using Vector2 = Godot.Vector2;
 using Vector3 = Godot.Vector3;
 using Vector4 = Godot.Vector4;
 
-namespace Game.Temperance.Network;
+namespace Game.Temperance.Network.Buffer;
 
 /// <summary>
 /// This is a bitpacker that writes bits in 32-bit words instead of 8-bit bytes because Glenn Fiedler told me

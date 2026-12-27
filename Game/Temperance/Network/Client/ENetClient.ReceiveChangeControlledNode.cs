@@ -1,4 +1,5 @@
 using Game.Temperance.EntityComponentSystem;
+using Game.Temperance.Network.Buffer;
 using Game.Temperance.Signals;
 
 namespace Game.Temperance.Network.Client;

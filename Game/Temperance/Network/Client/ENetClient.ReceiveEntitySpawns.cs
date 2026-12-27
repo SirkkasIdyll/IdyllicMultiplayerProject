@@ -1,5 +1,6 @@
 using System.Text;
 using Game.Temperance.EntityComponentSystem;
+using Game.Temperance.Network.Buffer;
 using Godot;
 
 namespace Game.Temperance.Network.Client;

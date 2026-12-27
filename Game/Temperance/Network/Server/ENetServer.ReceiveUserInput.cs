@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using ENet;
 using Game.Shared.Systems.Camera;
 using Game.Shared.Systems.Movement;
+using Game.Temperance.Network.Buffer;
 using Godot;
 
 namespace Game.Temperance.Network.Server;

@@ -2,7 +2,7 @@ using System;
 using System.Buffers.Binary;
 using Godot;
 
-namespace Game.Temperance.Network;
+namespace Game.Temperance.Network.Buffer;
 
 /// <summary>
 /// Intended to read from a bitpacked packet up to 32-bits at a time

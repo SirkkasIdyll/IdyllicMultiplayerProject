@@ -5,6 +5,7 @@ using System.Text;
 using ENet;
 using Godot;
 using Game.Temperance.EntityComponentSystem;
+using Game.Temperance.Network.Buffer;
 using Game.Temperance.Signals;
 
 namespace Game.Temperance.Network.Server;

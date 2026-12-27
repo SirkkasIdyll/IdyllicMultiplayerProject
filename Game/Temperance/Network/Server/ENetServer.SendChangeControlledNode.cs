@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using ENet;
+using Game.Temperance.Network.Buffer;
 
 namespace Game.Temperance.Network.Server;
 

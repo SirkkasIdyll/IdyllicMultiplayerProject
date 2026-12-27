@@ -145,6 +145,7 @@ public class ComponentSynchronizationGenerator : IIncrementalGenerator
 using Godot;
 using Game.Temperance.EntityComponentSystem;
 using Game.Temperance.Network;
+using Game.Temperance.Network.Buffer;
 ");
         sourceBuilder.AppendLine($@"
 namespace {symbolNameSpace};

@@ -1,5 +1,6 @@
 ﻿using System;
 using ENet;
+using Game.Temperance.Network.Buffer;
 using Game.Temperance.Network.Client;
 using Game.Temperance.Network.Server;
 using Godot;
@@ -90,49 +91,6 @@ public static class Networking
             }
         }
     }
-}
-
-/// <summary>
-/// 0 is used solely for initially connecting to the server
-/// 1 is used solely by clients to communicate their input to the server
-/// 2 is used solely by the server to communicate constant updates and last-known input ticks to clients
-/// 3 is used solely by the server to communicate infrequent updates like spawn/despawns, component field OnChanges, or full world state to late joining users
-/// </summary>
-public enum ENetChannels : byte
-{
-    ReliableClient = 0,
-    UnreliableClient = 1, 
-    ReliableServer = 2,
-    UnreliableServer = 3
-}
-
-/// <summary>
-/// 
-/// </summary>
-public enum ReliableClientPacketType : byte
-{
-    ConnectionVerificationAttempt = 0,
-}
-
-public enum UnreliableClientPacketType : byte
-{
-    UserInput = 0
-}
-
-public enum ReliableServerPacketType : byte
-{
-    LateJoinSynchronization = 0,
-    EntitySpawns = 1,
-    NodeDespawns = 2,
-    ComponentAdded = 3,
-    ComponentRemoved = 4,
-    SynchronizeOnChange = 5,
-    ChangeControlledNode = 6,
-}
-
-public enum UnreliableServerPacketType : byte
-{
-    StateUpdates = 0
 }
 
 public class PeerConnectedSignal : UserSignalArgs
