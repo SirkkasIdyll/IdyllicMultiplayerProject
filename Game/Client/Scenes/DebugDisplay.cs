@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Globalization;
 using Game.Client.Systems.UserInterface;
 using Game.Temperance.EntityComponentSystem;

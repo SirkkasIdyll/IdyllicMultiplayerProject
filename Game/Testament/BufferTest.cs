@@ -1,5 +1,4 @@
 using System;
-using Game.Temperance.Network;
 using Game.Temperance.Network.Buffer;
 using Godot;
 using Vector2 = Godot.Vector2;

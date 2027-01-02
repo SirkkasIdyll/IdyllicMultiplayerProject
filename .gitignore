@@ -1,2 +1,10 @@
-/.idea
+.idea/
 *.DotSettings.user
+bin/
+obj/
+.godot/
+android/
+.editorconfig
+.runsettings
+Exports/
+gdunit4_testadapter_v5/

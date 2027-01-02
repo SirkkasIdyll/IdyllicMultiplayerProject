@@ -186,7 +186,8 @@ public partial class EntityManager : Node
         entity = GD.Load<PackedScene>(sceneFilePath).Instantiate<Entity>();
         GetParent().AddChild(entity);
         entity.SetGlobalTransform(globalTransform);
-        
+
+        entity.NetworkId = entityNetworkId.Value;
         EntityNetworkIdDictionary.Add(entity, entityNetworkId.Value);
 
         var signal = new EntitySpawnedSignal(entity);

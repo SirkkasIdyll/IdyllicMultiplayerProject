@@ -51,7 +51,10 @@ public partial class ENetClient
                 component.ReadUnreliableChannel(ref bufferReader);
             }
         }
+
+        if (ClientControlledEntity == null)
+            return;
         
-        ReceiveLastKnownTickFromServer(lastTickReceivedFromClient);
+        _entitySystemManager.NetworkedPlayerInput?.Reconcile(ClientControlledEntity, lastTickReceivedFromClient);
     }
 }

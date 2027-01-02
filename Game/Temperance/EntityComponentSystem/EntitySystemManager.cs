@@ -2,6 +2,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
+using Game.Temperance.Network;
 using Godot;
 using Godot.Collections;
 using Game.Temperance.Signals;
@@ -22,6 +23,8 @@ public partial class EntitySystemManager
 
     // Used to inject dependencies based on name of NodeSystem
     private readonly Dictionary<string, EntitySystem> _entitySystemDictionary = [];
+    
+    public INetworkedPlayerInput? NetworkedPlayerInput { get; set; }
 
     /// <summary>
     /// To initialize all <see cref="EntitySystem"/> we look for the classes with the [GlobalClass] attribute
@@ -50,6 +53,9 @@ public partial class EntitySystemManager
             var entitySystem = (EntitySystem) GD.Load<CSharpScript>(script.ResourcePath).New();
             _entitySystemDictionary.Add(entitySystem.Name, entitySystem);
             rootScene.AddChild(entitySystem);
+            
+            if (entitySystem is INetworkedPlayerInput networkedPlayerInput)
+                NetworkedPlayerInput = networkedPlayerInput;
         }
         
         InjectDependencies();

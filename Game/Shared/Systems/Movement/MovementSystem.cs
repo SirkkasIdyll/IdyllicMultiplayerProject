@@ -1,5 +1,4 @@
 ﻿using System.Collections.Generic;
-using Game.Shared.Systems.Visuals;
 using Godot;
 using Game.Temperance.EntityComponentSystem;
 using Game.Temperance.Network;

@@ -1,6 +1,5 @@
 using System.Globalization;
 using Game.Client.Scenes;
-using Game.Shared.Systems.Camera;
 using Game.Temperance.EntityComponentSystem;
 using Game.Temperance.Network;
 using Game.Temperance.Network.Client;

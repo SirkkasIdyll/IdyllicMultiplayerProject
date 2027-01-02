@@ -1,7 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using ENet;
 using Godot;
 using Game.Temperance.EntityComponentSystem;
@@ -175,62 +173,6 @@ public partial class ENetServer : Node
                 break;
         }
     }
-    
-    public bool TryClientVerification(Peer peer, ref BufferReader bufferReader)
-    {
-        // // Clients are not allowed to send messages to our other channels while they are unverified
-        // // SERVER KILL THAT PERSON
-        // if (!_verifiedPeers.ContainsValue(peer) &&
-        //     (ENetChannels)netEvent.ChannelID != ENetChannels.ReliableClient)
-        // {
-        //     DisconnectPeer(netEvent.Peer);
-        //     return;
-        // }
-        //
-        // // For connection verifications, we don't want to pre-check if the peer is verified
-        // if (packetType != (int)ReliableClientPacketType.ConnectionVerificationAttempt)
-        // {
-        //     DisconnectPeer(netEvent.Peer);
-        //     return;
-        // }
-        
-        var guid = new Guid(bufferReader.Read(16));
-        // Check for a valid guid
-        if (guid.Version != 7)
-        {
-            GD.Print("ENet Peer id: " + peer.ID + " attempted to verify with invalid guid: " + guid + ". Disconnecting.");
-            DisconnectPeer(peer);
-            return false;
-        }
-            
-        // Check if they're trying to verify themselves with a guid that belongs to another peer
-        if (_verifiedPeers.ContainsKey(guid))
-        {
-            GD.Print("ENet Peer id: " + peer.ID + " attempted to connect with already verified guid: " + guid + " belonging to a connected peer. Disconnecting.");
-            DisconnectPeer(peer);
-            return false;
-        }
-            
-        // Not really sure if I want to disconnect just the weird actor, or potentially both people in this case
-        if (_verifiedPeers.ContainsValue(peer))
-        {
-            GD.Print("ENet Peer id: " + peer.ID + " is already verified but attempting to connect again. Disconnecting.");
-            DisconnectPeer(peer);
-            return false;
-        }
-            
-        GD.Print("ENet Registered peer id: " + peer.ID + ", Guid: " + guid);
-        _verifiedPeers.Add(guid, peer);
-        
-        // TODO: Replace this later with a proper join -> spawn flow
-        var temporaryNetworkId = (ushort)_entityManager.EntityNetworkIdDictionary.Count;
-        if (EntityManager.Instance.TrySpawnEntity("TestCharacter", new Vector3(0, 2, 0), temporaryNetworkId, out _))
-        {
-            _entitiesControlledByPeers.Add(temporaryNetworkId, peer);
-            _changedControlledEntities.TryAdd(temporaryNetworkId, peer);
-        }
-        return true;
-    }
 
     /// <summary>
     /// Broadcast a message to everyone on this channel
@@ -277,6 +219,12 @@ public partial class ENetServer : Node
         _server.Broadcast((byte)channel, ref packet, excludedPeer);
     }
 
+    public void GivePeerControlOfEntity(Peer peer, Entity entity)
+    {
+        _entitiesControlledByPeers.Add(entity.NetworkId, peer);
+        _changedControlledEntities.TryAdd(entity.NetworkId, peer);
+    }
+
     /// <summary>
     /// Disconnects the peer, and if we have a guid or entity correlated with that peer, sets the peer it knows to null
     /// </summary>
@@ -287,5 +235,56 @@ public partial class ENetServer : Node
         _entitiesControlledByPeers.Inverse.Remove(peer);
         
         peer.DisconnectNow(0);
+    }
+    
+        public bool TryClientVerification(Peer peer, ref BufferReader bufferReader)
+    {
+        // // Clients are not allowed to send messages to our other channels while they are unverified
+        // // SERVER KILL THAT PERSON
+        // if (!_verifiedPeers.ContainsValue(peer) &&
+        //     (ENetChannels)netEvent.ChannelID != ENetChannels.ReliableClient)
+        // {
+        //     DisconnectPeer(netEvent.Peer);
+        //     return;
+        // }
+        //
+        // // For connection verifications, we don't want to pre-check if the peer is verified
+        // if (packetType != (int)ReliableClientPacketType.ConnectionVerificationAttempt)
+        // {
+        //     DisconnectPeer(netEvent.Peer);
+        //     return;
+        // }
+        
+        var guid = new Guid(bufferReader.Read(16));
+        // Check for a valid guid
+        if (guid.Version != 7)
+        {
+            GD.Print("ENet Peer id: " + peer.ID + " attempted to verify with invalid guid: " + guid + ". Disconnecting.");
+            DisconnectPeer(peer);
+            return false;
+        }
+            
+        // Check if they're trying to verify themselves with a guid that belongs to another peer
+        if (_verifiedPeers.ContainsKey(guid))
+        {
+            GD.Print("ENet Peer id: " + peer.ID + " attempted to connect with already verified guid: " + guid + " belonging to a connected peer. Disconnecting.");
+            DisconnectPeer(peer);
+            return false;
+        }
+            
+        // Not really sure if I want to disconnect just the weird actor, or potentially both people in this case
+        if (_verifiedPeers.ContainsValue(peer))
+        {
+            GD.Print("ENet Peer id: " + peer.ID + " is already verified but attempting to connect again. Disconnecting.");
+            DisconnectPeer(peer);
+            return false;
+        }
+            
+        GD.Print("ENet Registered peer id: " + peer.ID + ", Guid: " + guid);
+        _verifiedPeers.Add(guid, peer);
+
+        var signal = new PeerVerifiedSignal(peer);
+        _signalBus.EmitPeerVerifiedSignal(peer, ref signal);
+        return true;
     }
 }

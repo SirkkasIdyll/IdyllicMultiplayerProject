@@ -1,6 +1,3 @@
-using Game.Temperance.EntityComponentSystem;
-using Godot;
-
 namespace Game.Shared.Systems.Visuals;
 
 /// <summary>

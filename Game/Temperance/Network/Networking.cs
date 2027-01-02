@@ -93,22 +93,17 @@ public static class Networking
     }
 }
 
-public class PeerConnectedSignal : UserSignalArgs
+public class PeerConnectedSignal(Event netEvent) : UserSignalArgs
 {
-    private Event NetEvent;
-    
-    public PeerConnectedSignal(Event netEvent)
-    {
-        NetEvent = netEvent;
-    }
+    private Event NetEvent = netEvent;
 }
 
-public class PeerDisconnectedSignal : UserSignalArgs
+public class PeerVerifiedSignal(Peer peer) : UserSignalArgs
 {
-    private Event NetEvent;
-    
-    public PeerDisconnectedSignal(Event netEvent)
-    {
-        NetEvent = netEvent;
-    }
+    private Peer Peer = peer;
+}
+
+public class PeerDisconnectedSignal(Event netEvent) : UserSignalArgs
+{
+    private Event NetEvent = netEvent;
 }
