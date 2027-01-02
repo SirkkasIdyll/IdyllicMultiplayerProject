@@ -1,31 +1,62 @@
-﻿using Godot;
-using Game.Temperance.NCS;
+﻿using System.Collections.Generic;
+using Game.Client.Scenes;
+using Game.Client.Scenes.DebugConsole;
+using Godot;
+using Game.Temperance.EntityComponentSystem;
+using Game.Temperance.Signals;
 
 namespace Game.Client.Systems.UserInterface;
 
 [GlobalClass]
-public partial class UserInterfaceSystem : NodeSystem
+public partial class UserInterfaceSystem : EntitySystem
 {
+    [InjectedDependency] private readonly ComponentManager _componentManager = null!;
+    [InjectedDependency] private readonly EntityManager _entityManager = null!;
+    [InjectedDependency] private readonly EntitySystemManager _entitySystemManager = null!;
+    [InjectedDependency] private readonly SignalBus _signalBus = null!;
     private CanvasLayer _canvasLayer = new();
-
-    public override void _UnhandledKeyInput(InputEvent @event)
-    {
-        base._UnhandledKeyInput(@event);
-        
-        if (@event.IsActionPressed("ui_cancel"))
-            AddControlToUiLayer(GD.Load<PackedScene>("res://Client/Scenes/ConnectToServerScene.tscn").Instantiate<Control>());
-    }
+    private Dictionary<string, Control> _uniqueControls = [];
 
     public override void _Ready()
     {
         base._Ready();
         
         AddChild(_canvasLayer);
-        AddControlToUiLayer(GD.Load<PackedScene>("res://Client/Scenes/DebugDisplay.tscn").Instantiate<Control>());
+        _signalBus.DependenciesInjectedSignal += OnDependenciesInjected;
     }
 
-    public void AddControlToUiLayer(Control control)
+    public void SetUniqueControlVisibility(string controlName, bool visible)
     {
+        if (!_uniqueControls.TryGetValue(controlName, out var control))
+            return;
+
+        control.Visible = visible;
+    }
+
+    public void ToggleUniqueControlVisibility(string controlName)
+    {
+        if (!_uniqueControls.TryGetValue(controlName, out var control))
+            return;
+        
+        control.Visible = !control.Visible;
+    }
+    
+    public bool TryRegisterUniqueControl(string controlName, string pathToPackedScene)
+    {
+        var control = GD.Load<PackedScene>(pathToPackedScene).InstantiateOrNull<Control>();
+        if (control == null)
+            return false;
+        
         _canvasLayer.AddChild(control);
+        _uniqueControls.Add(controlName, control);
+        control.Visible = false;
+        return true;
+    }
+
+    private void OnDependenciesInjected(ref DependenciesInjectedSignal args)
+    {
+        TryRegisterUniqueControl(DebugConsole.ControlName, DebugConsole.ScenePath);
+        TryRegisterUniqueControl(DebugDisplay.ControlName, DebugDisplay.ScenePath);
+        TryRegisterUniqueControl(ConnectToServerScene.ControlName, ConnectToServerScene.ScenePath);
     }
 }

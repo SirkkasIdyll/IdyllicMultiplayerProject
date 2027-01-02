@@ -8,7 +8,7 @@ using Vector2 = Godot.Vector2;
 using Vector3 = Godot.Vector3;
 using Vector4 = Godot.Vector4;
 
-namespace Game.Temperance.Network;
+namespace Game.Temperance.Network.Buffer;
 
 /// <summary>
 /// This is a bitpacker that writes bits in 32-bit words instead of 8-bit bytes because Glenn Fiedler told me
@@ -98,11 +98,11 @@ public ref struct BufferWriter(byte[] buffer)
     /// </summary>
     /// <param name="content">The potentially 32-bit range of values to add to the buffer</param>
     /// <param name="bits">The number of bits to actually take from the content</param>
-    public void StoreOrWrite(uint content, int bits)
+    public int StoreOrWrite(uint content, int bits)
     {
         // Nothing to write (why? why would you do this?)
         if (bits == 0)
-            return;
+            return bits;
         
         // Stop trying to write negative bits to save on bandwidth
         if (bits is < 0 or > 32)
@@ -130,7 +130,7 @@ public ref struct BufferWriter(byte[] buffer)
         // Now that the bits are in the temp buffer,
         // we add it on if we reach 32+ bits
         if (_bitsInTempBuffer < 32)
-            return;
+            return bits;
         
         // We write it right to left (little endian) because we want to end up reading the packet in order of insertion
         BinaryPrimitives.WriteUInt32LittleEndian(_buffer.Slice(_wordIndex * 4, 4), (uint)_tempBuffer);
@@ -139,26 +139,105 @@ public ref struct BufferWriter(byte[] buffer)
         _tempBuffer >>= 32;
         _bitsInTempBuffer -= 32;
         _wordIndex++;
+        return bits;
     }
 
     /// <summary>
     /// If for some reason you already know what bytes you want to write...
     /// </summary>
     /// <param name="bytes"></param>
-    public void StoreOrWrite(byte[] bytes)
+    public int StoreOrWrite(byte[] bytes)
     {
         if (bytes.Length == 0)
-            return;
+            return 0;
 
         // We don't need to do this but it's nice if we throw the error here so we know
         // if the overload is where the issue lies
         if (_wordIndex * 32 + _bitsInTempBuffer + bytes.Length * 8 > _buffer.Length * 8)
             throw new InvalidOperationException("Potential buffer overflow");
 
+        var bits = 0;
         foreach (var content in bytes)
-        {
-            StoreOrWrite(content, 8);
-        }
+            bits += StoreOrWrite(content, 8);
+
+        return bits;
+    }
+    
+        /// <summary>
+    /// Overwrites the bits starting at the specific location in the buffer
+    /// </summary>
+    /// <param name="content">The potentially 32-bit range of values to add to the buffer</param>
+    /// <param name="bits">The number of bits we're actually adding</param>
+    /// <param name="location">The location, in bits, to insert new content at</param>
+    public int StoreOrWriteAt(uint content, int bits, int location)
+    {
+        // Nothing to write (why? why would you do this?)
+        if (bits == 0)
+            return bits;
+        
+        // Stop trying to write negative bits to save on bandwidth
+        if (bits is < 0 or > 32)
+            throw new ArgumentOutOfRangeException(nameof(bits));
+        
+        if (location + bits > _buffer.Length * 8)
+            throw new InvalidOperationException("Potential buffer overflow");
+
+        // Take up to 32 bits from the content that we want to insert into our temp buffer
+        var bitsToInsert = (ulong)content & Mask(bits);
+        
+        // Byte and bit to start at
+        var byteIndex = location / 8;
+        var bitIndex = location % 8;
+        
+        // How many bytes after the byte index the content is going to span
+        // A uint (32 bits) normally has a 4 byte max span,
+        // but because this could start in an already occupied byte,
+        // this can be a max of 5 instead
+        var bytesAfterByteIndex = (int)Math.Ceiling((bits + bitIndex) / 8f);
+        
+        // The bytes we're reading from our buffer are written in LittleEndian
+        // And we can only read it in 32-bit or 64-bit increments
+        // 5 bytes means we're going to need a safe 8 bytes (64 bits) to read without underflowing on the actual buffer
+        Span<byte> tempEightBytes = stackalloc byte[8];
+        var slice = _buffer.Slice(byteIndex, bytesAfterByteIndex);
+        slice.CopyTo(tempEightBytes);
+        
+        // The 64 bit read that would fail if we tried it on the buffer with less than eight... bytes?
+        var bufferContent = BinaryPrimitives.ReadUInt64LittleEndian(tempEightBytes);
+
+        // A mask normally tells you what bits you want to select, inverting it to 0s and ANDing it will clear all those bits
+        // Then we can finally place in the bits we want
+        bufferContent &= ~((ulong)Mask(bits) << bitIndex);
+        bufferContent |= bitsToInsert << bitIndex;
+        BinaryPrimitives.WriteUInt64LittleEndian(tempEightBytes, bufferContent);
+
+        // Copy ONLY the bytes that we wrote to, to the actual buffer slice
+        tempEightBytes[..bytesAfterByteIndex].CopyTo(slice);
+        
+        // Now we actually have to deal with the temp buffer as well, because there's a chance that someone
+        // who uses this method is going to immediately try to overwrite it with other stuff in the packet
+        // instead of using it after they're done writing everything like I originally did
+        var tempBufferStartingLocation = _wordIndex * 8;
+        var tempBufferEndingLocation = tempBufferStartingLocation + _bitsInTempBuffer;
+        
+        // We don't need to do anything if the temp buffer doesn't even overlap with where we're inserting stuff into
+        if (tempBufferStartingLocation >= location + bits)
+            return bits;
+        
+        // Find the span of bits that we'll need to overwrite in the temp buffer
+        var overlapStartingLocationInBuffer = Math.Max(location, tempBufferStartingLocation);
+        var overlapStartingBitInTempBuffer = overlapStartingLocationInBuffer - tempBufferStartingLocation;
+        var overlapEndingLocationInBuffer = Math.Min(location + bits, tempBufferEndingLocation);
+        var overlappingBits = overlapEndingLocationInBuffer - overlapStartingLocationInBuffer;
+        
+        // Clear all of the overlapping bits
+        _tempBuffer &= ~((ulong)Mask(overlappingBits) << overlapStartingBitInTempBuffer);
+
+        // Then insert the bits that need to be inserted into the temp buffer
+        var bitsOutsideOfTempBuffer = overlapStartingLocationInBuffer - location;
+        var bitsToInsertIntoTempBuffer = bitsToInsert >> bitsOutsideOfTempBuffer << overlapStartingBitInTempBuffer;
+        _tempBuffer |= bitsToInsertIntoTempBuffer & ((ulong)Mask(overlappingBits) << overlapStartingBitInTempBuffer);
+        return bits;
     }
 
     /// <summary>
@@ -188,9 +267,10 @@ public ref struct BufferWriter(byte[] buffer)
     /// Given a bool, writes an unsigned 1 if true, or an unsigned 0 if false
     /// A bool only needs 1 bit!
     /// </summary>
-    public void WriteBool(bool value)
+    public int WriteBool(bool value)
     {
         StoreOrWrite(value ? 1u : 0u, 1);
+        return 1;
     }
 
     /// <summary>
@@ -198,7 +278,7 @@ public ref struct BufferWriter(byte[] buffer)
     /// The min-max range is used for quantization (optimization of bits used to store the int in the buffer)
     /// so you are HIGHLY encouraged to pass one :))))))))
     /// </summary>
-    public void WriteInt(int value, int min = int.MinValue, int max = int.MaxValue)
+    public int WriteInt(int value, int min = int.MinValue, int max = int.MaxValue)
     {
         if (max <= min)
             throw new InvalidOperationException("Max must be greater than min");
@@ -213,6 +293,7 @@ public ref struct BufferWriter(byte[] buffer)
         var content = (uint)value - (uint)min;
         var bits = CalculateBits(min, max);
         StoreOrWrite(content, bits);
+        return bits;
     }
 
     /// <summary>
@@ -222,7 +303,7 @@ public ref struct BufferWriter(byte[] buffer)
     /// In the packet it will be written like it's an int, it just needs to be multiplied by precision to get the decimals again
     /// Treating it like an int saves one bit on the decimal
     /// </summary>
-    public void WriteFloat(float value, float min, float max, float precision)
+    public int WriteFloat(float value, float min, float max, float precision)
     {
         if (max <= min)
             throw new InvalidOperationException("Max must be greater than min");
@@ -242,85 +323,86 @@ public ref struct BufferWriter(byte[] buffer)
         var normalized = Math.Clamp((value - min) / rangeFloat, 0f, 1f);
         var content = (uint)Math.Floor(normalized * rangeIntForPrecision + 0.5f);
         StoreOrWrite(content, bits);
+        return bits;
     }
     
-    public void WriteVector2(Vector2 value, float min, float max, float precision)
+    public int WriteVector2(Vector2 value, float min, float max, float precision)
     {
-        WriteFloat(value.X, min, max, precision);
-        WriteFloat(value.Y, min, max, precision);
+        return WriteFloat(value.X, min, max, precision) 
+               + WriteFloat(value.Y, min, max, precision);
     }
 
-    public void WriteVector2I(Vector2I value, int min = int.MinValue, int max = int.MaxValue)
+    public int WriteVector2I(Vector2I value, int min = int.MinValue, int max = int.MaxValue)
     {
-        WriteInt(value.X, min, max);
-        WriteInt(value.Y, min, max);
+        return WriteInt(value.X, min, max) 
+               + WriteInt(value.Y, min, max);
     }
 
-    public void WriteRect2(Rect2 value, float min, float max, float precision)
+    public int WriteRect2(Rect2 value, float min, float max, float precision)
     {
-        WriteVector2(value.Position, min, max, precision);
-        WriteVector2(value.Size, min, max, precision);
+        return WriteVector2(value.Position, min, max, precision) 
+               + WriteVector2(value.Size, min, max, precision);
     }
 
-    public void WriteRect2I(Rect2I value, int min = int.MinValue, int max = int.MaxValue)
+    public int WriteRect2I(Rect2I value, int min = int.MinValue, int max = int.MaxValue)
     {
-        WriteVector2I(value.Position, min, max);
-        WriteVector2I(value.Size, min, max);
+        return WriteVector2I(value.Position, min, max) 
+               + WriteVector2I(value.Size, min, max);
     }
 
-    public void WriteVector3(Vector3 value, float min, float max, float precision)
+    public int WriteVector3(Vector3 value, float min, float max, float precision)
     {
-        WriteFloat(value.X, min, max, precision);
-        WriteFloat(value.Y, min, max, precision);
-        WriteFloat(value.Z, min, max, precision);
+        return WriteFloat(value.X, min, max, precision) 
+               + WriteFloat(value.Y, min, max, precision) 
+               + WriteFloat(value.Z, min, max, precision);
     }
 
-    public void WriteVector3I(Vector3I value, int min = int.MinValue, int max = int.MaxValue)
+    public int WriteVector3I(Vector3I value, int min = int.MinValue, int max = int.MaxValue)
     {
-        WriteInt(value.X, min, max);
-        WriteInt(value.Y, min, max);
-        WriteInt(value.Z, min, max);
+        return WriteInt(value.X, min, max) 
+               + WriteInt(value.Y, min, max) 
+               + WriteInt(value.Z, min, max);
     }
 
-    public void WriteBasis(Basis value, float min, float max, float precision)
+    public int WriteBasis(Basis value, float min, float max, float precision)
     {
-        WriteVector3(value.X, min, max, precision);
-        WriteVector3(value.Y, min, max, precision);
-        WriteVector3(value.Z, min, max, precision);
+        return WriteVector3(value.X, min, max, precision) 
+               + WriteVector3(value.Y, min, max, precision) 
+               + WriteVector3(value.Z, min, max, precision);
     }
 
-    public void WriteTransform3D(Transform3D value, float min, float max, float precision)
+    public int WriteTransform3D(Transform3D value, float min, float max, float precision)
     {
-        WriteBasis(value.Basis, min, max, precision);
-        WriteVector3(value.Origin, min, max, precision);
+        return WriteBasis(value.Basis, min, max, precision) 
+               + WriteVector3(value.Origin, min, max, precision);
     }
 
-    public void WriteVector4(Vector4 value, float min, float max, float precision)
+    public int WriteVector4(Vector4 value, float min, float max, float precision)
     {
-        WriteFloat(value.W, min, max, precision);
-        WriteFloat(value.X, min, max, precision);
-        WriteFloat(value.Y, min, max, precision);
-        WriteFloat(value.Z, min, max, precision);
+        return WriteFloat(value.W, min, max, precision) 
+               + WriteFloat(value.X, min, max, precision) 
+               + WriteFloat(value.Y, min, max, precision) 
+               + WriteFloat(value.Z, min, max, precision);
     }
 
-    public void WriteVector4I(Vector4I value, int min = int.MinValue, int max = int.MaxValue)
+    public int WriteVector4I(Vector4I value, int min = int.MinValue, int max = int.MaxValue)
     {
-        WriteInt(value.W, min, max);
-        WriteInt(value.X, min, max);
-        WriteInt(value.Y, min, max);
-        WriteInt(value.Z, min, max);
+        return WriteInt(value.W, min, max) 
+               + WriteInt(value.X, min, max) 
+               + WriteInt(value.Y, min, max) 
+               + WriteInt(value.Z, min, max);
     }
 
-    public void WritePlane(Plane value, float min, float max, float precision)
+    public int WritePlane(Plane value, float min, float max, float precision)
     {
-        WriteFloat(value.D, min, max, precision);
-        WriteVector3(value.Normal, min, max, precision);
+        return WriteFloat(value.D, min, max, precision)
+               + WriteVector3(value.Normal, min, max, precision);
     }
 
-    public void WriteAabb(Aabb value, float min, float max, float precision)
+    public int WriteAabb(Aabb value, float min, float max, float precision)
     {
-        WriteVector3(value.Position, min, max, precision);
-        WriteVector3(value.Size, min, max, precision);
+        return WriteVector3(value.Position, min, max, precision)
+               + WriteVector3(value.Size, min, max, precision);
     }
 
     /// <summary>
@@ -328,10 +410,11 @@ public ref struct BufferWriter(byte[] buffer)
     ///
     /// If your quaternion isn't normalized this will do nothing!
     /// </summary>
-    public void WriteQuaternion(Quaternion value)
+    public int WriteQuaternion(Quaternion value)
     {
+        var bits = 0;
         if (!value.IsNormalized())
-            return;
+            return bits;
             
         // We know the pythagorean theorem, it's a^2 + b^2 = c^2
         // If you know two of the three, you can get the third
@@ -366,14 +449,16 @@ public ref struct BufferWriter(byte[] buffer)
             value = -value;
 
         // Write the index of what we left out so we know what we'll have to reconstruct when we read this later
-        WriteInt(largestIndex, 0, 3);
+        bits += WriteInt(largestIndex, 0, 3);
         // Write the smallest three values
         for (var i = 0; i < 4; i++)
         {
             if (i == largestIndex)
                 continue;
             
-            WriteFloat(value[i], -bound, bound, 0.001f);
+            bits += WriteFloat(value[i], -bound, bound, 0.001f);
         }
+
+        return bits;
     }
 }

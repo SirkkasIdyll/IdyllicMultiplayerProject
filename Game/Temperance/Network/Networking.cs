@@ -1,5 +1,6 @@
 ﻿using System;
 using ENet;
+using Game.Temperance.Network.Buffer;
 using Game.Temperance.Network.Client;
 using Game.Temperance.Network.Server;
 using Godot;
@@ -70,8 +71,8 @@ public static class Networking
                 case (ENetChannels.ReliableServer, (int)ReliableServerPacketType.LateJoinSynchronization):
                     client.ProcessLateJoinSynchronizationPacket(ref bufferReader);
                     break;
-                case (ENetChannels.ReliableServer, (int)ReliableServerPacketType.NodeSpawns):
-                    client.ProcessNodeSpawnPacket(ref bufferReader);
+                case (ENetChannels.ReliableServer, (int)ReliableServerPacketType.EntitySpawns):
+                    client.ProcessEntitySpawnPacket(ref bufferReader);
                     break;
                 case (ENetChannels.ReliableServer, (int)ReliableServerPacketType.NodeDespawns):
                     break;
@@ -82,7 +83,7 @@ public static class Networking
                 case (ENetChannels.ReliableServer, (int)ReliableServerPacketType.SynchronizeOnChange):
                     break;
                 case (ENetChannels.ReliableServer, (int)ReliableServerPacketType.ChangeControlledNode):
-                    client.ProcessChangeControlledNode(ref bufferReader);
+                    client.ProcessChangeControlledEntity(ref bufferReader);
                     break;
                 case (ENetChannels.UnreliableServer, (int)UnreliableServerPacketType.StateUpdates):
                     client.ProcessStateUpdates(ref bufferReader);
@@ -92,127 +93,17 @@ public static class Networking
     }
 }
 
-/// <summary>
-/// 0 is used solely for initially connecting to the server
-/// 1 is used solely by clients to communicate their input to the server
-/// 2 is used solely by the server to communicate constant updates and last-known input ticks to clients
-/// 3 is used solely by the server to communicate infrequent updates like spawn/despawns, component field OnChanges, or full world state to late joining users
-/// </summary>
-public enum ENetChannels : byte
+public class PeerConnectedSignal(Event netEvent) : UserSignalArgs
 {
-    ReliableClient = 0,
-    UnreliableClient = 1, 
-    ReliableServer = 2,
-    UnreliableServer = 3
+    private Event NetEvent = netEvent;
 }
 
-/// <summary>
-/// 
-/// </summary>
-public enum ReliableClientPacketType : byte
+public class PeerVerifiedSignal(Peer peer) : UserSignalArgs
 {
-    ConnectionVerificationAttempt = 0,
+    private Peer Peer = peer;
 }
 
-public enum UnreliableClientPacketType : byte
+public class PeerDisconnectedSignal(Event netEvent) : UserSignalArgs
 {
-    UserInput = 0
+    private Event NetEvent = netEvent;
 }
-
-public enum ReliableServerPacketType : byte
-{
-    LateJoinSynchronization = 0,
-    NodeSpawns = 1,
-    NodeDespawns = 2,
-    ComponentAdded = 3,
-    ComponentRemoved = 4,
-    SynchronizeOnChange = 5,
-    ChangeControlledNode = 6,
-}
-
-public enum UnreliableServerPacketType : byte
-{
-    StateUpdates = 0
-}
-
-public class PeerConnectedSignal : UserSignalArgs
-{
-    private Event NetEvent;
-    
-    public PeerConnectedSignal(Event netEvent)
-    {
-        NetEvent = netEvent;
-    }
-}
-
-public class PeerDisconnectedSignal : UserSignalArgs
-{
-    private Event NetEvent;
-    
-    public PeerDisconnectedSignal(Event netEvent)
-    {
-        NetEvent = netEvent;
-    }
-}
-
-// public abstract class Message
-// {
-//     /// <summary>
-//     /// The channel this message is intended for, don't forget it!
-//     /// </summary>
-//     public required ENetChannels Channel;
-// }
-//
-// public class ConnectionVerificationMessage : Message
-// {
-//     public required Guid ClientGuid;
-// }
-//
-// public class UserInputMessage : Message
-// {
-//     public required uint ClientTick;
-//     public required Vector2[] UserInput;
-// }
-//
-// public class TickUpdateMessage : Message
-// {
-//     public required uint ServerTick; 
-//     public required uint ClientTick;
-//     public required uint NodesInMessage;
-//     public required (uint NodeNetworkId, bool[] ComponentsIncluded, Vector3 NodePosition, float Rotation, bool[]
-//         ComponentDetails) Nodes;
-// }
-//
-// public class EventsAndOnChangeMessage : Message
-// {
-//     public required uint ServerTick; 
-//     public required uint ClientTick;
-//     public required uint NodesInMessage;
-//     public required (uint NodeNetworkId, bool[] ComponentsIncluded, Vector3 NodePosition, float Rotation, bool[]
-//         ComponentDetails) Nodes;
-// }
-
-// public class NodeUpdateInfo
-// {
-//     public readonly Node3D Node;
-//     // This exists here because we can't TryGetComponent<> in async threads i.e. gRPC services
-//     public readonly MetadataComponent? MetadataComponent;
-//     public uint CurrSequence;
-//     public OrderedDictionary<uint, NodeState> PredictedNodeStates = new();
-//
-//     public NodeUpdateInfo(Node3D node, MetadataComponent? metadataComponent)
-//     {
-//         Node = node;
-//         MetadataComponent = metadataComponent;
-//     }
-// }
-//
-// public class SendNodeStatesSignal : UserSignalArgs
-// {
-//     public NodeStates Message = new();
-// }
-//
-// public class ReceiveNodeStatesSignal : UserSignalArgs
-// {
-//     public NodeStates Message = new();
-// }
